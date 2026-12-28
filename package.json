@@ -32,14 +32,6 @@
   "engines": {
     "node": ">=20"
   },
-  "peerDependencies": {
-    "@deepseek-ai/dsh": ">=0.1.5-rc.2"
-  },
-  "peerDependenciesMeta": {
-    "@deepseek-ai/dsh": {
-      "optional": true
-    }
-  },
   "scripts": {
     "check": "node --check lib/*.js && npm run typecheck && npm test",
     "typecheck": "tsc -p tsconfig.json",
