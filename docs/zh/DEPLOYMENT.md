@@ -4,7 +4,7 @@
 
 ## dsh 版本兼容性
 
-**支持的 dsh 版本区间以 [README](../../README.md) 为准。** 用 `dsh --version` 查看当前安装版本。
+**本插件不声明 dsh 兼容版本区间**——包元数据既无 `engines.dsh`，也无 dsh 相关的 `peerDependencies`，dsh 的插件版本检查不会因版本区间拒绝加载本插件。用 `dsh --version` 查看当前安装版本。
 
 本插件依赖的官方扩展点如下；上游认证按 dsh 版本二选一（启动时自动探测）：
 

@@ -4,7 +4,7 @@
 
 ## dsh version compatibility
 
-**The supported dsh version range is stated in the [README](../../README.en.md).** Run `dsh --version` to see what you have installed.
+**This plugin declares no dsh compatibility version range** — its package metadata carries neither `engines.dsh` nor dsh-related `peerDependencies`, so dsh's plugin version check never rejects loading it on the grounds of a version range. Run `dsh --version` to see what you have installed.
 
 The official extension points this plugin relies on are listed below; upstream authentication picks one of two paths by dsh version (probed automatically at startup):
 

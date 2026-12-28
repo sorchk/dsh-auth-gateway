@@ -264,4 +264,4 @@ map $http_upgrade $connection_upgrade {
 2. **纯域名/反代部署改用 API Key 通道**（面板「添加 API Key」）：该拓扑下账号登录不可用，这是上游 origin 硬约束，不是配置问题；
 3. **不要**为这个症状放宽 `publicPaths`、放宽 Cookie 或关闭认证门——它们都不在这条因果链上。
 
-> 本节结论：账号登录要求**浏览器 origin** 为带显式非零端口的回环 http，是上游 `loginOrigin` 的硬性约束——该函数在 `@deepseek-ai/dsh-deepseek-account` 的 `src/protocol.ts`（0.2.2-rc.2 前由 `@deepseek-ai/dsh-deepseek-account-platform` 提供）中，自 dsh 0.1.7-alpha.1 引入以来判定逻辑未变，升级或降级 dsh 都不会改变这一行为；Web 入口自 0.2.1-alpha.3 开放。npm 的 `latest` tag 可能指向比 `next` 线更旧的版本；插件支持的 dsh 版本区间以 [README](../../README.md) 为准。
+> 本节结论：账号登录要求**浏览器 origin** 为带显式非零端口的回环 http，是上游 `loginOrigin` 的硬性约束——该函数在 `@deepseek-ai/dsh-deepseek-account` 的 `src/protocol.ts`（0.2.2-rc.2 前由 `@deepseek-ai/dsh-deepseek-account-platform` 提供）中，自 dsh 0.1.7-alpha.1 引入以来判定逻辑未变，升级或降级 dsh 都不会改变这一行为；Web 入口自 0.2.1-alpha.3 开放。npm 的 `latest` tag 可能指向比 `next` 线更旧的版本；本插件不声明 dsh 兼容版本区间（包元数据无 `engines.dsh`、无 dsh 相关 `peerDependencies`），加载不会被版本区间拦住。

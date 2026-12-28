@@ -1,7 +1,7 @@
 # ADR-0001：上游认证改用官方 `connection.authentication` 提供者
 
-- 状态：已采纳（0.9.0）
-- 日期：2026-11-23
+- 状态：已采纳（0.9.0，2026-12-28 修订）
+- 日期：2026-11-23（修订：2026-12-28）
 - 涉及版本：dsh `0.2.3-alpha.1` 起新增认证提供者注册表；`0.2.2` 及更早没有
 
 ## 背景
@@ -30,15 +30,15 @@
 - 回环绑定：内部 webserver 仍只监听 `127.0.0.1`。
 - Host/Origin 改写：Connection 的来源检查（Host 栅栏）与认证提供者是两层，前者仍然看 Host。
 - LAN trust 脚本：客户端的 `connection.isLoopback` 仍只看页面地址，这个安全例外保留。
-- 支持区间下限不变（`0.1.5-rc.2`），因为原路径仍在。
+- 不声明 dsh 兼容版本区间（见文末「修订」）：包元数据既无 `engines.dsh`，也无 dsh 相关的 `peerDependencies`，加载不被版本区间拦截；原路径（cookie 签发）仍在，因此旧版本线上的行为同样保留。
 
 ## 后果
 
 - 0.2.3 起，网关不再依赖 Token 的密钥记录与 cookie 格式；Token 包的格式演进不会再让转发全部 401。
 - 浏览器经网关访问时，dsh 看到的是网关自己的 owner Peer，与 Token 的浏览器 Peer、API Peer 分开。卸载网关会关闭这个 Peer 上的连接，不影响 Token 连接。
 - 凭据只在进程内存与回环一跳上出现，插件每次激活都换新；能读到它的只有能检查 dsh 进程内存或监听回环流量的本机用户，这类用户本来就在信任边界内。
-- 网关新增注入 `connection`，生命周期随 Connection：Connection 重载（例如它的配置变化）会让网关一同重启，内存会话表清空、所有用户需要重新登录。Connection 的配置（`trustedHosts`）来自 CLI，运行期很少变化，风险可接受。该注入在支持区间下限即成立：0.1.5-rc.2 的 `@deepseek-ai/dsh-web-app` bundle patch 已启用 `@deepseek-ai/dsh-client-connection`，其 lib 以 `super(ctx, 'connection')` 提供该服务。
-- 两条路径要一起维护和测试，直到支持区间下限越过 0.2.3。届时删除 `lib/upstream-auth.js` 与回退分支，并在本 ADR 末尾补记。
+- 网关新增注入 `connection`，生命周期随 Connection：Connection 重载（例如它的配置变化）会让网关一同重启，内存会话表清空、所有用户需要重新登录。Connection 的配置（`trustedHosts`）来自 CLI，运行期很少变化，风险可接受。该注入在旧版本线上同样成立：0.1.5-rc.2 的 `@deepseek-ai/dsh-web-app` bundle patch 已启用 `@deepseek-ai/dsh-client-connection`，其 lib 以 `super(ctx, 'connection')` 提供该服务。
+- 两条路径要一起维护和测试，直到 dsh 版本线越过 0.2.3。届时删除 `lib/upstream-auth.js` 与回退分支，并在本 ADR 末尾补记。
 
 ## 被否决的方案
 
@@ -46,3 +46,13 @@
 - **直接把下限提到 0.2.3**：代码更简单，但 0.2.2 的用户没有替代方案；回退路径就是现有代码，保留成本低。
 - **提供者直接校验网关会话 cookie**：可以省掉请求头，但会把会话表、onboarding/OTP 状态与 basePath 处理暴露给 dsh 的准入流程，认证门从一处变成两处。当前方案让认证门仍是唯一决策点，提供者只确认“这个请求来自网关”。
 - **监听 `webserver/authorize` 自行放行**：它是 webserver 的内部准入事件，Connection 已经占用；提供者注册表才是官方给认证插件的扩展点。
+
+## 修订
+
+### 2026-12-28（不再声明 dsh 兼容版本区间，方向不变）
+
+包元数据删除 `peerDependencies` / `peerDependenciesMeta`（原为 dsh peer 下限声明），**不再声明 dsh 兼容版本区间**：既无 `engines.dsh`，也无 dsh 相关的 `peerDependencies`，dsh 的插件版本检查因此不会因版本区间拒绝加载本插件。
+
+- 决策本身不变：0.2.3 起注册官方提供者，0.2.2 及更早走 cookie 签发，两条路径在启动时按注册表是否可用自动二选一。删除版本区间声明只是**不再由插件侧替 dsh 划定可加载的版本边界**，版本线之间的行为差异仍由运行期探测适配。
+- 风险由「加载被拦」转为「行为不匹配」：旧版本线上若出现未预期的 API 变化，症状从「装不上」变为「某条路径不可用」——因此 §「后果」里两条路径都保留、各自的版本线行为描述继续留在 [DEPLOYMENT.md](../zh/DEPLOYMENT.md)。
+- 本文件正文中「支持区间下限」的表述随之改为「不声明兼容版本区间」，事实描述（哪些版本线走哪条路径）保持原样。

@@ -68,6 +68,20 @@ jobs:
       - run: npm ci
       - run: npm run build:check
 
+  # The plugin declares no dsh compatibility range: neither `engines.dsh` nor a
+  # `@deepseek-ai/dsh*` peerDependency. dsh then evaluates the manifest as "no
+  # requirements" and never blocks loading.
+  manifest-no-dsh-range:
+    name: manifest declares no dsh version range
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: no engines.dsh and no dsh peerDependencies
+        run: |
+          set -euo pipefail
+          node -e "const p=require('./package.json'); if(p.engines?.dsh) throw new Error('unexpected engines.dsh: '+p.engines.dsh); const peers=Object.keys(p.peerDependencies??{}).filter(n=>n==='@deepseek-ai/dsh'||n.startsWith('@deepseek-ai/dsh-')); if(peers.length) throw new Error('unexpected dsh peerDependencies: '+peers.join(', ')); console.log('ok: no dsh version range declared')"
+          node -e "const l=require('./package-lock.json'); const r=l.packages['']; if(r.peerDependencies) throw new Error('lock root still has peerDependencies'); if(r.peerDependenciesMeta) throw new Error('lock root still has peerDependenciesMeta'); if(r.engines?.dsh) throw new Error('lock root still has engines.dsh'); console.log('ok: lock root declares no dsh version range')"
+
   # AGENTS.md「依赖只从公共 npm registry 解析」: a lock entry pointing at an
   # internal mirror would leak that host into a public package's install graph.
   # No install needed — this is a text assertion on the committed lock file.
