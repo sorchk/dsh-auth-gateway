@@ -72,6 +72,7 @@ before(async () => {
     listenPort: 0,
     upstreamHost: '127.0.0.1',
     upstreamPort,
+    cookieName: 'dsh_auth',
     basePath: '/dsh',
   })
   await gw.start()

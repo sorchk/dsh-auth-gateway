@@ -67,6 +67,7 @@ async function startGateway({ sessionPersistence = false, override, store, reuse
     listenPort: 0,
     upstreamHost: '127.0.0.1',
     upstreamPort,
+    cookieName: 'dsh_auth',
     sessionPersistence,
     sessionPersistenceOverride: override,
     sessionPersistenceStore: store,

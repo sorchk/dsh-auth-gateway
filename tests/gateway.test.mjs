@@ -73,7 +73,7 @@ async function startGateway(policy, cookieSecure, cookieSecureOverride, cookieSe
     ...(cookieSecureOverride !== undefined ? { cookieSecureOverride } : {}),
     ...(cookieSecureOverrideStore !== undefined ? { cookieSecureOverrideStore } : {}),
     ...(publicPaths !== undefined ? { publicPaths } : {}),
-    ...(cookieName !== undefined ? { cookieName } : {}),
+    cookieName: cookieName ?? 'dsh_auth',
   })
   await gateway.start()
   gatewayPort = gateway.address().port
@@ -1509,4 +1509,87 @@ test('cookieName: an invalid name is refused at construction', () => {
     listenHost: '127.0.0.1', listenPort: 0, upstreamHost: '127.0.0.1', upstreamPort: 1,
     cookieName: 'bad name',
   }), /cookieName must be a valid cookie name/)
+  assert.throws(() => new LoginGateway({
+    listenHost: '127.0.0.1', listenPort: 0, upstreamHost: '127.0.0.1', upstreamPort: 1,
+    cookieNameOverride: 'bad name',
+  }), /cookieName must be a valid cookie name/)
+})
+
+test('cookieName: default name derives from listenPort', () => {
+  const gw = new LoginGateway({
+    listenHost: '127.0.0.1', listenPort: 4000, upstreamHost: '127.0.0.1', upstreamPort: 1,
+  })
+  assert.equal(gw.configuredCookieName, 'dsh_auth_4000')
+  assert.equal(gw.cookieName, 'dsh_auth_4000')
+  const panel = new LoginGateway({
+    listenHost: '127.0.0.1', listenPort: 4000, upstreamHost: '127.0.0.1', upstreamPort: 1,
+    cookieNameOverride: 'my_gateway',
+  })
+  assert.equal(panel.configuredCookieName, 'dsh_auth_4000')
+  assert.equal(panel.cookieName, 'my_gateway')
+})
+
+test('cookieName panel override: set/reset through the API, session moves to the new name', async () => {
+  await stopGateway()
+  home = mkdtempSync(join(tmpdir(), 'dsh-auth-gateway-test-'))
+  process.env.DSH_HOME = home
+  const store = memoryOverrideStore()
+  gateway = new LoginGateway({
+    listenHost: '127.0.0.1', listenPort: 0, upstreamHost: '127.0.0.1', upstreamPort,
+    cookieName: 'dsh_auth_3080', cookieNameOverride: null, cookieNameOverrideStore: store,
+  })
+  await gateway.start()
+  gatewayPort = gateway.address().port
+  const audit = []
+  gateway.onAuthEvent = (e) => audit.push(e)
+  const cookie = await login('GoodPass1', 'dsh_auth_3080')
+
+  const settingsRes = await request('/login-api/settings', { cookie })
+  assert.equal(settingsRes.status, 200, settingsRes.body)
+  const settings = JSON.parse(settingsRes.body).config['dsh-auth-gateway']
+  assert.equal(settings.cookieName, 'dsh_auth_3080')
+  assert.equal(settings.cookieNameSource, 'deployment')
+  assert.equal(settings.cookieNameDefault, 'dsh_auth_3080')
+
+  assert.equal((await request('/login-api/cookie-name', { method: 'POST', body: { name: 'x' } })).status, 401)
+
+  const invalid = await request('/login-api/cookie-name', {
+    method: 'POST', body: { name: 'bad name' }, cookie,
+  })
+  assert.equal(invalid.status, 400)
+  assert.equal(JSON.parse(invalid.body).error, 'invalid-cookie-name')
+  assert.equal(await store.read(), null, 'an invalid name must not be persisted')
+
+  const change = await request('/login-api/cookie-name', {
+    method: 'POST', body: { name: 'dsh_auth_3081' }, cookie,
+  })
+  assert.equal(change.status, 200)
+  const body = JSON.parse(change.body)
+  assert.equal(body.cookieName, 'dsh_auth_3081')
+  assert.equal(body.cookieNameSource, 'panel')
+  assert.equal(await store.read(), 'dsh_auth_3081')
+  assert.ok(audit.some((e) => e.kind === 'cookie-name-change' && e.reason === 'change'))
+  const setCookies = Array.isArray(change.headers['set-cookie'])
+    ? change.headers['set-cookie'] : [change.headers['set-cookie']]
+  assert.ok(setCookies.some((c) => c.startsWith('dsh_auth_3080=;') && c.includes('Max-Age=0')),
+    'the old name must be expired on the same response')
+  const moved = cookieValue(change.headers, 'dsh_auth_3081')
+  assert.equal(moved, 'dsh_auth_3081=' + cookie.slice('dsh_auth_3080='.length),
+    'the reissue must keep the caller\'s token under the new name')
+  assert.equal((await request('/login-api/session', { cookie })).status, 401,
+    'the old name stops authenticating immediately')
+  assert.equal((await request('/login-api/session', { cookie: moved })).status, 200)
+
+  const reset = await request('/login-api/cookie-name', {
+    method: 'POST', body: { reset: true }, cookie: moved,
+  })
+  assert.equal(reset.status, 200)
+  const resetBody = JSON.parse(reset.body)
+  assert.equal(resetBody.cookieName, 'dsh_auth_3080')
+  assert.equal(resetBody.cookieNameSource, 'deployment')
+  assert.equal(await store.read(), null)
+  const back = cookieValue(reset.headers, 'dsh_auth_3080')
+  assert.ok(back !== undefined, 'reset must reissue the session under the deployment name')
+  assert.equal((await request('/login-api/session', { cookie: back })).status, 200)
+  assert.equal((await request('/login-api/session', { cookie: moved })).status, 401)
 })

@@ -401,6 +401,7 @@ async function startGateway(policy) {
     listenPort: 0,
     upstreamHost: '127.0.0.1',
     upstreamPort: 9999, // Dummy port, not used in these tests
+    cookieName: 'dsh_auth',
     policy,
     otp: {},
   })

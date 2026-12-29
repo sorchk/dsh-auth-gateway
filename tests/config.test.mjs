@@ -18,7 +18,7 @@ test('undefined/null config gets defaults', () => {
   assert.deepEqual(validate(undefined), {
     value: {
       basePath: '/',
-      cookieName: 'dsh_auth',
+      cookieName: 'dsh_auth_3080',
       listenHost: '0.0.0.0', listenPort: 3080, upstreamHost: '127.0.0.1', upstreamPort: 3081,
       minPasswordLength: 8, requireMixedCase: true, requireSpecial: true, maxLoginFailures: 5, lockMinutes: 5, maxGlobalAuthAttemptsPerMinute: 60, maxOtpAttemptsPerMinute: 10,
       otpIssuer: 'dsh-auth-gateway', otpPeriod: 30, otpDigits: 6, otpWindow: 1, backupCodeCount: 10, backupCodeLength: 8,
@@ -36,7 +36,7 @@ test('partial config keeps defaults for omitted fields', () => {
   assert.deepEqual(result, {
     value: {
       basePath: '/',
-      cookieName: 'dsh_auth',
+      cookieName: 'dsh_auth_4000',
       listenHost: '0.0.0.0', listenPort: 4000, upstreamHost: '127.0.0.1', upstreamPort: 3081,
       minPasswordLength: 8, requireMixedCase: true, requireSpecial: true, maxLoginFailures: 5, lockMinutes: 5, maxGlobalAuthAttemptsPerMinute: 60, maxOtpAttemptsPerMinute: 10,
       otpIssuer: 'dsh-auth-gateway', otpPeriod: 30, otpDigits: 6, otpWindow: 1, backupCodeCount: 10, backupCodeLength: 8,
@@ -97,8 +97,10 @@ test('cookieSecure is three-state: auto (default), true, false', () => {
   }
 })
 
-test('cookieName: default dsh_auth, valid token names accepted, invalid rejected', () => {
-  assert.equal(validate({}).value.cookieName, 'dsh_auth')
+test('cookieName: default is dsh_auth_<listenPort>, valid token names accepted, invalid rejected', () => {
+  assert.equal(validate({}).value.cookieName, 'dsh_auth_3080')
+  assert.equal(validate({ listenPort: 5000 }).value.cookieName, 'dsh_auth_5000')
+  assert.equal(validate({ cookieName: 'custom', listenPort: 5000 }).value.cookieName, 'custom')
   for (const good of ['dsh_auth_3081', 'auth.v2', 'a-b_c']) {
     const result = validate({ cookieName: good })
     assert.equal(result.value?.cookieName, good, `cookieName ${good} must be accepted`)

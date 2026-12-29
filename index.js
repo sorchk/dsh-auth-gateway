@@ -12,6 +12,7 @@
 
 import { createGateway, lanAddresses } from './lib/gateway.js'
 import { Config } from './lib/config.js'
+import { isValidCookieName } from './lib/auth.js'
 import { AuditLogWriter } from './lib/audit-log.js'
 import { hasPassword, setPassword, generateInitialPassword } from './lib/store.js'
 import { hasOTP, getOTPStatus } from './lib/otp-store.js'
@@ -42,6 +43,9 @@ const UPSTREAM_RECORD_KEY = 'client-connection/browser-session'
 
 /** Our own credential record holding the panel's cookieSecure override. */
 const COOKIE_SECURE_RECORD = 'dsh-auth-gateway/cookie-secure'
+
+/** Our own credential record holding the panel's session-cookie-name override. */
+const COOKIE_NAME_RECORD = 'dsh-auth-gateway/cookie-name'
 
 /** Our own credential record holding the panel's session-persistence decision. */
 const SESSION_PERSISTENCE_RECORD = 'dsh-auth-gateway/session-persistence'
@@ -130,6 +134,37 @@ function sessionPersistenceStore(ctx) {
 }
 
 /**
+ * Build the credential-record persistence half of the session-cookie-name
+ * override (the settings panel writes it via POST /login-api/cookie-name).
+ * Same shape as the cookieSecure store: a grant payload in our own scope
+ * (`dsh-auth-gateway/cookie-name`), which the credentials seam treats as opaque.
+ * @param {import('@deepseek-ai/cordis').Context} ctx
+ */
+function cookieNameOverrideStore(ctx) {
+  return {
+    read: async () => {
+      try {
+        const record = await ctx.credentials.readRecord(COOKIE_NAME_RECORD)
+        const name = record?.kind === 'grant' ? record.payload?.name : undefined
+        return typeof name === 'string' && isValidCookieName(name) ? name : null
+      } catch (err) {
+        // A broken record must not brick startup: fall back to the deployment
+        // value, keep the panel's write path available.
+        ctx.logger.warn('[dsh-auth-gateway] 读取 Cookie 名称面板设置失败，回退到部署配置: %s',
+          err instanceof Error ? err.message : String(err))
+        return null
+      }
+    },
+    write: async (name) => {
+      await ctx.credentials.modifyRecord(COOKIE_NAME_RECORD, async () => ({ kind: 'grant', payload: { name } }))
+    },
+    clear: async () => {
+      await ctx.credentials.deleteRecord(COOKIE_NAME_RECORD)
+    },
+  }
+}
+
+/**
  * @param {import('@deepseek-ai/cordis').Context} ctx
  * @param {object} [config] - plugin config from the composition
  */
@@ -153,6 +188,10 @@ export async function apply(ctx, config) {
   // is on, the persisted session table is restored before anything is served).
   const sessionPersistenceStoreInstance = sessionPersistenceStore(ctx)
   const sessionPersistenceOverride = await sessionPersistenceStoreInstance.read()
+  // Session-cookie-name override (panel), read before the gateway listens so
+  // the first request already reads and sets the right cookie name.
+  const cookieNameOverrideStoreInstance = cookieNameOverrideStore(ctx)
+  const cookieNameOverride = await cookieNameOverrideStoreInstance.read()
   // Running version + repository, read from the package.json shipped beside
   // this module: the settings panel displays them and the update check
   // compares against them. Read once per apply — a deploy replaces both the
@@ -189,6 +228,8 @@ export async function apply(ctx, config) {
     versionInfo: packageMeta,
     cookieSecureOverride,
     cookieSecureOverrideStore: cookieSecureOverrideStoreInstance,
+    cookieNameOverride,
+    cookieNameOverrideStore: cookieNameOverrideStoreInstance,
     sessionPersistenceOverride,
     sessionPersistenceStore: sessionPersistenceStoreInstance,
     // Automatic checks are opt-IN (default off), so a fresh install makes no
@@ -339,6 +380,8 @@ export async function apply(ctx, config) {
       'session-persist-failed': '会话落盘失败',
       'session-persistence-restore': '会话持久化启动恢复',
       'session-carry-restore': '会话随进程内重新加载移交',
+      'cookie-name-change': 'Cookie 名称设置已变更',
+      'cookie-name-change-failed': 'Cookie 名称设置变更失败',
     }[kind] ?? kind
     ctx.logger.info('[dsh-auth-gateway] %s ip=%s%s', label, ip, detail)
     auditLog.append(payload)

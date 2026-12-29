@@ -334,6 +334,7 @@ test('a credential reset kills the persisted table (no resurrection after a rest
   const gateway = new LoginGateway({
     listenHost: '127.0.0.1', listenPort: 0,
     upstreamHost: '127.0.0.1', upstreamPort,
+    cookieName: 'dsh_auth',
     sessionPersistence: true,
   })
   const audit = []
@@ -359,6 +360,7 @@ test('a credential reset kills the persisted table (no resurrection after a rest
     const next = new LoginGateway({
       listenHost: '127.0.0.1', listenPort: 0,
       upstreamHost: '127.0.0.1', upstreamPort,
+      cookieName: 'dsh_auth',
       sessionPersistence: true,
     })
     next.restorePersistedSessions()

@@ -34,14 +34,15 @@ declare module '@deepseek-ai/cordis' {
   /**
    * Credential-record payload as this plugin stores it: a `grant` record whose
    * payload carries one of the panel's runtime overrides. The seam treats the
-   * payload as opaque (see lib/gateway-panel-api.js), so the two shapes this
-   * plugin writes are both declared here:
+   * payload as opaque (see lib/gateway-panel-api.js), so the three shapes this
+   * plugin writes are all declared here:
    *   - `mode` — the cookieSecure override ('auto' | true | false);
-   *   - `enabled` — the session-persistence decision (boolean).
+   *   - `enabled` — the session-persistence decision (boolean);
+   *   - `name` — the session-cookie-name override (string).
    */
   interface AuthGatewayCredentialRecord {
     kind?: string
-    payload?: { mode?: unknown; enabled?: unknown }
+    payload?: { mode?: unknown; enabled?: unknown; name?: unknown }
   }
 
   interface Context {

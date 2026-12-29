@@ -176,6 +176,7 @@ beforeEach(async () => {
   process.env.DSH_HOME = home
   gateway = new LoginGateway({
     listenHost: '127.0.0.1', listenPort: 0, upstreamHost: '127.0.0.1', upstreamPort,
+    cookieName: 'dsh_auth',
     upstreamCredential: credential,
     // Provider mode must never consult the cookie path.
     upstreamSecretReader: () => { throw new Error('secret read in provider mode') },

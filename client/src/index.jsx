@@ -43,6 +43,7 @@ import { OtpCard } from './otp-card.jsx'
 import { PasswordCard } from './password-card.jsx'
 import { SessionCard } from './session-card.jsx'
 import { CookieSecureCard } from './cookie-secure-card.jsx'
+import { CookieNameCard } from './cookie-name-card.jsx'
 import { SessionPersistenceCard } from './session-persistence-card.jsx'
 import { SessionPersistenceDialog } from './session-persistence-dialog.jsx'
 import { AboutCard } from './about-card.jsx'
@@ -55,6 +56,14 @@ const COOKIE_SECURE_FAILURE_CODES = {
   'force-secure-requires-tls': 'force-secure-requires-tls',
   'storage-unavailable': 'storage-unavailable',
   'storage-failed': 'storage-failed',
+}
+
+/** Server error codes the cookie-name save may answer, mapped to message keys. */
+const COOKIE_NAME_FAILURE_CODES = {
+  'invalid-cookie-name': 'invalid-cookie-name',
+  'storage-unavailable': 'storage-unavailable',
+  'storage-failed': 'storage-failed',
+  'rate-limited': 'rate-limited',
 }
 
 /** Server error codes the session-persistence toggle may answer, mapped to message keys. */
@@ -97,6 +106,15 @@ function UserSettingsPanel({ api, t }) {
   const [cookieMenuOpen, setCookieMenuOpen] = useState(false)
   const [savingCookieSecure, setSavingCookieSecure] = useState(false)
   const [cookieSecureHint, setCookieSecureHint] = useState(null)
+  // Session cookie name: effective value, origin and the deployment default
+  // (dsh_auth_<listenPort>). The panel edits it via POST /login-api/cookie-name
+  // so same-host instances on different ports never overwrite each other.
+  const [cookieName, setCookieName] = useState('')
+  const [cookieNameSource, setCookieNameSource] = useState('deployment')
+  const [cookieNameDefault, setCookieNameDefault] = useState('')
+  const [cookieNameDraft, setCookieNameDraft] = useState('')
+  const [savingCookieName, setSavingCookieName] = useState(false)
+  const [cookieNameHint, setCookieNameHint] = useState(null)
   // The gateway's own view of THIS request's transport (TLS socket or a
   // proxy-forwarded X-Forwarded-Proto: https), reported by /login-api/settings.
   // Unlike the card state it is not about what the browser stores — it tells
@@ -259,6 +277,50 @@ function UserSettingsPanel({ api, t }) {
     }
   }
 
+  /** POST the panel's cookieName override, then adopt the server's answer. */
+  async function saveCookieName() {
+    setSavingCookieName(true)
+    setCookieNameHint(null)
+    try {
+      const data = await api.setCookieName(cookieNameDraft.trim())
+      if (data?.ok === true) {
+        setCookieName(data.cookieName || '')
+        setCookieNameSource(data.cookieNameSource === 'panel' ? 'panel' : 'deployment')
+        setCookieNameDraft(data.cookieName || '')
+        setCookieNameHint({ tone: 'success', text: t('cookieName.edit.saved') })
+      } else {
+        const code = COOKIE_NAME_FAILURE_CODES[data?.error] ?? 'network'
+        setCookieNameHint({ tone: 'warn', text: t(`cookieName.edit.failed.${code}`) })
+      }
+    } catch {
+      setCookieNameHint({ tone: 'warn', text: t('cookieName.edit.failed.network') })
+    } finally {
+      setSavingCookieName(false)
+    }
+  }
+
+  /** Drop the panel cookie-name override; the deployment value rules again. */
+  async function resetCookieName() {
+    setSavingCookieName(true)
+    setCookieNameHint(null)
+    try {
+      const data = await api.resetCookieName()
+      if (data?.ok === true) {
+        setCookieName(data.cookieName || '')
+        setCookieNameSource(data.cookieNameSource === 'panel' ? 'panel' : 'deployment')
+        setCookieNameDraft(data.cookieName || '')
+        setCookieNameHint({ tone: 'success', text: t('cookieName.edit.restored') })
+      } else {
+        const code = COOKIE_NAME_FAILURE_CODES[data?.error] ?? 'network'
+        setCookieNameHint({ tone: 'warn', text: t(`cookieName.edit.failed.${code}`) })
+      }
+    } catch {
+      setCookieNameHint({ tone: 'warn', text: t('cookieName.edit.failed.network') })
+    } finally {
+      setSavingCookieName(false)
+    }
+  }
+
   async function loadSettings() {
     try {
       const data = await api.getSettings()
@@ -280,6 +342,14 @@ function UserSettingsPanel({ api, t }) {
         // gateways, in which case the browser's protocol is the best proxy.
         setRequestSecure(data.requestSecure === undefined ? isHttps : data.requestSecure === true)
         setCookieSecureDraft(null)
+        // Session cookie name: absent on older gateways → empty default;
+        // the panel then shows 0/empty and saving is disabled until typed.
+        const name = typeof cfg.cookieName === 'string' ? cfg.cookieName : ''
+        setCookieName(name)
+        setCookieNameSource(cfg.cookieNameSource === 'panel' ? 'panel' : 'deployment')
+        setCookieNameDefault(typeof cfg.cookieNameDefault === 'string' ? cfg.cookieNameDefault : name)
+        setCookieNameDraft(name)
+        setCookieNameHint(null)
         // Session persistence: absent on older gateways → off, from the
         // deployment config (which is also its default).
         setPersistEnabled(cfg.sessionPersistence === true)
@@ -590,6 +660,21 @@ function UserSettingsPanel({ api, t }) {
           onReset={resetCookieSecure}
         />
 
+        {/* Session cookie name: isolates same-host instances on different
+            ports; default dsh_auth_<listenPort> (POST /login-api/cookie-name) */}
+        <CookieNameCard
+          t={t}
+          name={cookieName}
+          defaultName={cookieNameDefault}
+          source={cookieNameSource}
+          draft={cookieNameDraft}
+          saving={savingCookieName}
+          hint={cookieNameHint}
+          onDraftChange={setCookieNameDraft}
+          onSave={saveCookieName}
+          onReset={resetCookieName}
+        />
+
         {/* Session persistence: the restart-survival switch. The switch only
             opens the confirmation dialog; the password-checked POST lives
             there (POST /login-api/session-persistence). */}
@@ -730,6 +815,14 @@ function apply(ctx) {
       body: JSON.stringify({ mode }),
     })).json(),
     resetCookieSecure: async () => (await fetch(BASE + '/login-api/cookie-secure', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reset: true }),
+    })).json(),
+    setCookieName: async (name) => (await fetch(BASE + '/login-api/cookie-name', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name }),
+    })).json(),
+    resetCookieName: async () => (await fetch(BASE + '/login-api/cookie-name', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ reset: true }),
     })).json(),

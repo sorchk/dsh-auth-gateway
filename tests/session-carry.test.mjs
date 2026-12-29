@@ -56,6 +56,7 @@ async function startGateway({ sessionPersistence = false, reuseHome = false } = 
     listenPort: 0,
     upstreamHost: '127.0.0.1',
     upstreamPort,
+    cookieName: 'dsh_auth',
     sessionPersistence,
   })
   audit = []

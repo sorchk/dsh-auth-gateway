@@ -368,6 +368,7 @@ beforeEach(async () => {
     listenPort: 0,
     upstreamHost: '127.0.0.1',
     upstreamPort,
+    cookieName: 'dsh_auth',
     // Mirrors index.js: sync reads from the live secret; rotation is picked
     // up by re-reading the mutable on the next request.
     upstreamSecretReader: () => (secretKnown ? upstreamSecret : undefined),

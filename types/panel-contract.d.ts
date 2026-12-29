@@ -30,6 +30,9 @@ export type CookieSecureSource = 'deployment' | 'panel'
 /** Where the effective session-persistence decision comes from. */
 export type SessionPersistenceSource = 'deployment' | 'panel'
 
+/** Where the effective session cookie name comes from. */
+export type CookieNameSource = 'deployment' | 'panel'
+
 /**
  * The plugin's own block inside `config`. Index-signature'd because the body
  * spreads the whole resolved OTP config (issuer, period, window, …); the
@@ -47,6 +50,12 @@ export interface PanelPluginConfig {
   cookieSecure?: CookieSecureMode
   /** Where {@link cookieSecure} comes from. */
   cookieSecureSource?: CookieSecureSource
+  /** Effective session cookie name (panel override beats the config). */
+  cookieName?: string
+  /** Where {@link cookieName} comes from. */
+  cookieNameSource?: CookieNameSource
+  /** Deployment default the panel falls back to (dsh_auth_<listenPort>). */
+  cookieNameDefault?: string
   /** Effective session-persistence decision (panel override beats the config). */
   sessionPersistence?: boolean
   /** Where {@link sessionPersistence} comes from. */
